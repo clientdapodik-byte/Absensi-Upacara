@@ -863,7 +863,7 @@
             <span class="w-10 h-10 rounded-2xl st-pri grid place-items-center"><i data-ic="archive" data-cls="w-5 h-5"></i></span>
             <div>
               <h3 class="font-extrabold text-sm">Arsip Riwayat Presensi Bulanan</h3>
-              <p class="text-xs muted mt-0.5">Data dari tab sheet ARSIP ABSENSI, ditampilkan per halaman</p>
+              <p class="text-xs muted mt-0.5">Data dari tab sheet ARSIP_TANGGAL, ditampilkan per halaman</p>
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -893,11 +893,7 @@
           <div class="overflow-x-auto">
             <table class="w-full text-xs text-left whitespace-nowrap border-collapse">
               <thead>
-                <tr>
-                  <th class="th">Periode</th><th class="th w-14">No</th><th class="th">Nama Lengkap GTK</th>
-                  <th class="th">Senin 1</th><th class="th">Senin 2</th><th class="th">Senin 3</th><th class="th">Senin 4</th><th class="th">Senin 5</th>
-                  <th class="th">Kehadiran</th>
-                </tr>
+                <tr id="arsip-head-row"></tr>
               </thead>
               <tbody id="arsip-tbody" class="divide-b"></tbody>
             </table>
@@ -2188,7 +2184,7 @@
 
     function renderLaporan() { if (!wbData) return; if (lapMode === 'harian') renderDaftarHadirLaporan(); else renderRekapBulanan(); }
 
-// ======================= UKURAN TANDA TANGAN DI LAPORAN =======================
+    // ======================= UKURAN TANDA TANGAN DI LAPORAN =======================
     const TTD_IMG_TINGGI = '4.2rem';   // tinggi gambar TTD asli (baris = 4rem)
     const TTD_FONT_PENDEK = 28;        // font TTD otomatis, nama <= 12 huruf
     const TTD_FONT_SEDANG = 23;        // nama 13-18 huruf
@@ -2350,11 +2346,13 @@
       } catch (err) { toastErr('Gagal membuat Excel: ' + err.message); }
     }
 
-    /* =========================== ARSIP =========================== */
+    /* =========================== ARSIP (PER TANGGAL) =========================== */
+    function periodeLabel(p) { const a = String(p).split('-'); return MONTHS_ID[Number(a[1]) - 1] + ' ' + a[0]; }
+
     function initArsipFilter() {
       const sel = $('sel-arsip-periode'), prev = sel.value;
-      const uniq = [...new Set(wbData.arsipList.map(a => `${a.bulan} ${a.tahun}`))];
-      sel.innerHTML = '<option value="ALL">Semua Periode</option>' + uniq.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+      const uniq = [...new Set((wbData.arsipDates || []).map(d => d.periode))].sort().reverse();
+      sel.innerHTML = uniq.map(p => `<option value="${esc(p)}">${esc(periodeLabel(p))}</option>`).join('');
       if (prev && uniq.includes(prev)) sel.value = prev;
     }
 
@@ -2373,13 +2371,26 @@
       const kw = ($('arsip-search').value || '').toLowerCase().trim();
       const size = Number($('sel-arsip-size').value) || 15;
       const mapNama = {}; wbData.guruList.forEach(g => { mapNama[g.no] = g.nama; });
-      const rows = wbData.arsipList.filter(a =>
-        (p === 'ALL' || `${a.bulan} ${a.tahun}` === p) &&
-        (!kw || (mapNama[a.no] || '').toLowerCase().includes(kw) || String(a.no) === kw));
 
-      // Ringkasan
+      const dates = (wbData.arsipDates || []).filter(d => d.periode === p);
+      const dset = new Set(dates.map(d => d.iso));
+      const byGuru = {};
+      (wbData.arsipList || []).forEach(r => {
+        if (!dset.has(r.iso)) return;
+        (byGuru[r.no] = byGuru[r.no] || {})[r.iso] = r.status;
+      });
+      const rows = Object.keys(byGuru).map(Number).sort((a, b) => a - b)
+        .filter(no => !kw || (mapNama[no] || '').toLowerCase().includes(kw) || String(no) === kw)
+        .map(no => ({ no, v: byGuru[no] }));
+
+      $('arsip-head-row').innerHTML =
+        '<th class="th w-14">No</th><th class="th">Nama Lengkap GTK</th>' +
+        dates.map(d => `<th class="th" title="${esc(d.judul)}">${esc(d.hari.slice(0, 3))} ${esc(shortDay(d))}${d.isKhusus ? ' ★' : ''}</th>`).join('') +
+        '<th class="th">Kehadiran</th>';
+
       let h = 0, si = 0, al = 0, li = 0;
-      rows.forEach(r => [r.s1, r.s2, r.s3, r.s4, r.s5].forEach(v => {
+      rows.forEach(r => dates.forEach(d => {
+        const v = r.v[d.iso];
         if (v === 'HADIR') h++; else if (v === 'SAKIT' || v === 'IZIN') si++; else if (v === 'TANPA KETERANGAN') al++; else if (v === 'LIBUR UPACARA') li++;
       }));
       const dn = h + si + al, rate = dn ? Math.round(h / dn * 100) : 0;
@@ -2397,29 +2408,27 @@
         tile('as-l', 'Libur Upacara', 'umbrella', 'st-mute', 'Tidak dihitung');
       animateNumber($('as-h'), h); animateNumber($('as-si'), si); animateNumber($('as-a'), al); animateNumber($('as-l'), li);
 
-      // Paginasi
       const total = rows.length, pages = Math.max(1, Math.ceil(total / size));
       arsipPage = Math.min(Math.max(1, arsipPage), pages);
       const start = (arsipPage - 1) * size, slice = rows.slice(start, start + size);
 
       const tbody = $('arsip-tbody');
       if (!total) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-14 text-center muted"><div class="flex flex-col items-center gap-2"><span class="st-mute w-12 h-12 rounded-2xl grid place-items-center">${ic('inbox', 'w-6 h-6')}</span>Belum ada data arsip yang cocok.</div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${dates.length + 3}" class="py-14 text-center muted"><div class="flex flex-col items-center gap-2"><span class="st-mute w-12 h-12 rounded-2xl grid place-items-center">${ic('inbox', 'w-6 h-6')}</span>Belum ada data arsip yang cocok.</div></td></tr>`;
         $('arsip-pager').innerHTML = ''; return;
       }
       const cell = (v) => { if (!v) return '<span class="faint">—</span>'; const s = STATUS[v]; return s ? `<span class="chip ${s.cls} !text-[10px] !py-0.5">${s.label}</span>` : esc(v); };
       tbody.innerHTML = slice.map((r, idx) => {
-        const vs = [r.s1, r.s2, r.s3, r.s4, r.s5];
+        const vs = dates.map(d => r.v[d.iso] || '');
         const rh = vs.filter(v => v === 'HADIR').length, rd = rh + vs.filter(v => v === 'SAKIT' || v === 'IZIN' || v === 'TANPA KETERANGAN').length;
         const rp = rd ? Math.round(rh / rd * 100) : null;
         const bar = rp === null ? '<span class="faint">—</span>' :
           `<div class="flex items-center gap-2 min-w-[96px]"><div class="bar-track !h-1.5 flex-1"><div class="bar-fill" style="width:${rp}%;background-color:${rp >= 75 ? 'var(--ok)' : rp >= 50 ? 'var(--warn)' : 'var(--bad)'}"></div></div><b class="text-[10.5px]">${rp}%</b></div>`;
         return `
         <tr class="row row-in" style="--i:${Math.min(idx, 14)}">
-          <td class="py-2.5 px-4 font-bold">${esc(r.bulan)} ${esc(r.tahun)}</td>
           <td class="py-2.5 px-4 font-mono faint">${r.no}</td>
           <td class="py-2.5 px-4 font-semibold">${esc(mapNama[r.no] || 'GTK #' + r.no)}</td>
-          <td class="py-2.5 px-4">${cell(r.s1)}</td><td class="py-2.5 px-4">${cell(r.s2)}</td><td class="py-2.5 px-4">${cell(r.s3)}</td><td class="py-2.5 px-4">${cell(r.s4)}</td><td class="py-2.5 px-4">${cell(r.s5)}</td>
+          ${vs.map(v => `<td class="py-2.5 px-4">${cell(v)}</td>`).join('')}
           <td class="py-2.5 px-4">${bar}</td>
         </tr>`;
       }).join('');
@@ -2442,7 +2451,8 @@
       editingSpecialCol = t ? t.colIndex : null;
       $('special-modal-title').textContent = t ? 'Edit Hari Khusus Upacara' : 'Tambah Hari Khusus Upacara';
       $('btn-save-special').textContent = t ? 'Simpan Perubahan' : 'Tambahkan Jadwal';
-      setDP(t ? t.iso : todayIso()); toggleDP(false);
+      const aktif = `${wbData.tahun}-${pad(MONTHS_ID.indexOf(wbData.bulan) + 1)}`;
+      setDP(t ? t.iso : (todayIso().slice(0, 7) === aktif ? todayIso() : aktif + '-01')); toggleDP(false);
       $('inp-special-title').value = t ? t.judulUpacara : '';
       openModal('special-modal');
       setTimeout(() => $('inp-special-title').focus(), 250);
@@ -2502,6 +2512,7 @@
         if (!res.success) throw new Error(res.message);
         wbData = res.data; lastSync = Date.now(); arsipPage = 1; renderAll();
         toastOk(`Periode ${bulan} ${tahun} siap.`);
+        if (res.warning) toastErr(res.warning);
       } catch (err) { toastErr("Gagal: " + err.message); }
     }
 
