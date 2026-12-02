@@ -701,7 +701,7 @@
           </div>
           <div class="card p-6">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div><h3 class="font-extrabold text-sm">Belum Punya TTD Asli</h3><p class="text-xs muted">Tanda tangan masih memakai gaya otomatis</p></div>
+              <div><h3 class="font-extrabold text-sm">Belum Punya TTD Asli</h3><p class="text-xs muted">Kolom tanda tangan dikosongkan di daftar hadir</p></div>
               <div class="flex items-center gap-2">
                 <button onclick="openBulkTtd()" class="btn btn-soft !py-1.5"><i data-ic="upload"></i> Unggah Massal</button>
                 <span id="badge-no-ttd" class="chip st-warn">0</span>
@@ -1713,10 +1713,13 @@
       return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase();
     }
     function hue(nama) { let h = 0; for (const c of String(nama)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
-      function renderSignatureVisual(g, sizeClass = "h-8") {
+
+    // Tanda tangan di layar (Kelola & panel detail): TTD asli bila ada, kosong bila tidak ada
+    function renderSignatureVisual(g, sizeClass = "h-8") {
       if (g.ttdUrl) return `<img src="${esc(g.ttdUrl)}" alt="TTD ${esc(g.nama)}" class="${sizeClass} mx-auto object-contain">`;
-    return `<span class="block ${sizeClass}"></span>`;   // kosong, tinggi tetap supaya tata letak tidak bergeser
+      return `<span class="block ${sizeClass}"></span>`;   // kosong, tinggi tetap supaya tata letak tidak bergeser
     }
+
     function statOf(g) {
       let h = 0, s = 0, i = 0, a = 0, l = 0, filled = 0;
       wbData.tanggalList.forEach(t => {
@@ -2186,20 +2189,17 @@
 
     // ======================= UKURAN TANDA TANGAN DI LAPORAN =======================
     const TTD_IMG_TINGGI = '4.2rem';   // tinggi gambar TTD asli (baris = 4rem)
-    const TTD_FONT_PENDEK = 28;        // font TTD otomatis, nama <= 12 huruf
-    const TTD_FONT_SEDANG = 23;        // nama 13-18 huruf
-    const TTD_FONT_PANJANG = 19;       // nama > 18 huruf
 
+    // Tanda tangan di daftar hadir cetak: hanya TTD asli. Tanpa TTD asli, kolom dikosongkan.
     function renderSignatureLaporan(g) {
-      if (!g.ttdUrl) return '';   // tanpa TTD asli: kolom dibiarkan kosong
+      if (!g.ttdUrl) return '';
       const rot = ((g.no * 37) % 7) - 3;
       const dy = ((g.no * 53) % 5) - 2;
       const dx = ((g.no * 29) % 7) - 3;
       const tf = `transform:translate(${dx}px,${dy}px) rotate(${rot}deg);`;
       return `<img src="${esc(g.ttdUrl)}" alt="TTD ${esc(g.nama)}" style="height:${TTD_IMG_TINGGI};width:auto;max-width:120px;object-fit:contain;display:block;${tf}">`;
     }
-      return '';
-    }
+
     function renderDaftarHadirLaporan() {
       const col = Number($('select-tanggal-laporan').value);
       const t = wbData.tanggalList.find(x => x.colIndex === col);
