@@ -1713,9 +1713,9 @@
       return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase();
     }
     function hue(nama) { let h = 0; for (const c of String(nama)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
-    function renderSignatureVisual(g, sizeClass = "h-8") {
+      function renderSignatureVisual(g, sizeClass = "h-8") {
       if (g.ttdUrl) return `<img src="${esc(g.ttdUrl)}" alt="TTD ${esc(g.nama)}" class="${sizeClass} mx-auto object-contain">`;
-      return `<span class="font-ttd text-2xl leading-none select-none block" style="color:inherit">${esc(namaBersih(g.nama))}</span>`;
+    return `<span class="block ${sizeClass}"></span>`;   // kosong, tinggi tetap supaya tata letak tidak bergeser
     }
     function statOf(g) {
       let h = 0, s = 0, i = 0, a = 0, l = 0, filled = 0;
@@ -2191,18 +2191,15 @@
     const TTD_FONT_PANJANG = 19;       // nama > 18 huruf
 
     function renderSignatureLaporan(g) {
+      if (!g.ttdUrl) return '';   // tanpa TTD asli: kolom dibiarkan kosong
       const rot = ((g.no * 37) % 7) - 3;
       const dy = ((g.no * 53) % 5) - 2;
       const dx = ((g.no * 29) % 7) - 3;
       const tf = `transform:translate(${dx}px,${dy}px) rotate(${rot}deg);`;
-      if (g.ttdUrl) {
-        return `<img src="${esc(g.ttdUrl)}" alt="TTD ${esc(g.nama)}" style="height:${TTD_IMG_TINGGI};width:auto;max-width:120px;object-fit:contain;display:block;${tf}">`;
-      }
-      const nama = namaBersih(g.nama);
-      const fs = nama.length <= 12 ? TTD_FONT_PENDEK : nama.length <= 18 ? TTD_FONT_SEDANG : TTD_FONT_PANJANG;
-      return `<span class="font-ttd select-none" style="font-size:${fs}px;line-height:1;white-space:nowrap;display:block;color:#000;${tf}">${esc(nama)}</span>`;
+      return `<img src="${esc(g.ttdUrl)}" alt="TTD ${esc(g.nama)}" style="height:${TTD_IMG_TINGGI};width:auto;max-width:120px;object-fit:contain;display:block;${tf}">`;
     }
-
+      return '';
+    }
     function renderDaftarHadirLaporan() {
       const col = Number($('select-tanggal-laporan').value);
       const t = wbData.tanggalList.find(x => x.colIndex === col);
